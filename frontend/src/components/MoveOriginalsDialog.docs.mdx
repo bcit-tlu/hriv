@@ -1,0 +1,28 @@
+import { Controls, Meta, Primary, Stories, Subtitle, Title } from '@storybook/addon-docs/blocks'
+import * as MoveOriginalsStories from './MoveOriginalsDialog.stories'
+
+<Meta of={MoveOriginalsStories} />
+
+<Title />
+
+<Subtitle>Review original locations and student access before moving linked images.</Subtitle>
+
+<Primary />
+
+<Controls of={MoveOriginalsStories.Basic} />
+
+Mount for one review. Manage Images passes a fixed destination and one row per
+distinct original, even for repeated saved views. Category cleanup also supplies the
+total image count. Only a sole eligible destination is preselected. Cancel never
+moves an image, and success closes the deletion prompt without deleting anything.
+
+The heading gives the total. Only multi-route reviews also show per-route
+counts beside the arrows. Hidden is independent of
+the audience. Supply `programs` and `groups` to name changing restrictions.
+The arrow points down from the source to the destination. Changes in audience
+appear below the corresponding paths, not in the path text.
+Program and group chips use the Browse colours. Direct assignments are
+solid; inherited chips are lighter. The filing category is an ancestor
+of the collection, not a direct assignment on the collection.
+
+<Stories />

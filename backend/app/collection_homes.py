@@ -12,12 +12,15 @@ The read side ("may this viewer open this image") lives in
   can never become Private or student-only-owned.
 """
 
+from typing import TYPE_CHECKING
+
 from fastapi import HTTPException
-from sqlalchemy import func, or_, select, update as sql_update
+from sqlalchemy import func, or_, select, tuple_, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import lazyload, selectinload
+from sqlalchemy.orm import Load, lazyload, selectinload
 
 from .authz import can_edit_collection, can_view_collection
+from .browse_state import bump_browse_revision
 from .database import settings
 from .models import (
     BulkImportJob,
@@ -27,7 +30,11 @@ from .models import (
     SourceImage,
     User,
 )
+from .tile_order import bump_scopes, scope_key_for
 from .visibility import live_images_clause
+
+if TYPE_CHECKING:
+    from .schemas import LinkedOriginalMove
 
 # Stable machine-readable codes the UI keys on (mirrors the
 # ``private_collection_filed`` convention in routers/collections.py).
@@ -116,6 +123,10 @@ async def validate_home_collection(
             .where(Collection.id == home_collection_id)
         )
     ).scalars().one_or_none()
+    return _check_home(user, home_collection_id, collection)
+
+
+def _check_home(user: User, home_collection_id: int, collection: Collection | None) -> Collection:
     # Existence and visibility share one response: a collection the caller
     # may not even view (e.g. someone else's Private collection) must be
     # indistinguishable from a missing one.
@@ -385,6 +396,71 @@ async def ensure_home_membership(
         .where(Collection.id == collection_id)
         .values(version=Collection.version + 1)
     )
+
+
+async def move_linked_originals(
+    db: AsyncSession, user: User, moves: list[LinkedOriginalMove]
+) -> None:
+    """Promote existing links, never append a missing link or remove a slot."""
+    by_image = {move.image_id: move for move in moves}
+    destinations = {move.destination_id for move in moves}
+    conflict = HTTPException(
+        status_code=409,
+        detail="An original or collection changed. Refresh and review the moves again.",
+    )
+    # Match the tile-order revision-before-rows contract. A stale plan rolls
+    # back these bumps with the rest of the transaction.
+    scopes = {scope_key_for(m.source_category_id) for m in moves}
+    await bump_scopes(db, scopes | {scope_key_for(None)})
+    affected = destinations | {m.source_collection_id for m in moves if m.source_collection_id}
+    locked = await db.scalars(
+        select(Collection)
+        .options(
+            Load(Collection).lazyload("*"), selectinload(Collection.owners),
+            selectinload(Collection.programs), selectinload(Collection.groups),
+        )
+        .where(Collection.id.in_(affected))
+        .order_by(Collection.id).with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    homes = {home.id: home for home in locked}
+    for cid in sorted(destinations):
+        _check_home(user, cid, homes.get(cid))
+    images = (await db.scalars(
+        select(Image).options(lazyload("*"))
+        .where(Image.id.in_(by_image), live_images_clause())
+        .order_by(Image.id).with_for_update().execution_options(populate_existing=True)
+    )).all()
+    if len(images) != len(moves):
+        raise HTTPException(status_code=404, detail="One or more images not found")
+    pairs = {(m.image_id, m.destination_id) for m in moves}
+    linked = await db.execute(
+        select(CollectionImage.image_id, CollectionImage.collection_id)
+        .where(tuple_(CollectionImage.image_id, CollectionImage.collection_id).in_(pairs))
+        .with_for_update()
+    )
+    if set(linked) != pairs:
+        raise conflict
+    for image in images:
+        move = by_image[image.id]
+        if (
+            image.category_id != move.source_category_id
+            or image.home_collection_id != move.source_collection_id
+            or image.home_collection_id == move.destination_id
+            or homes[move.destination_id].version != move.destination_version
+        ):
+            raise conflict
+    # Membership rows (including every saved view in the former home)
+    # stay untouched. Invalidate each affected collection only once.
+    for image in images:
+        image.category_id = None
+        image.home_collection_id = by_image[image.id].destination_id
+        image.version += 1
+    await db.execute(
+        sql_update(Collection).where(Collection.id.in_(affected))
+        .values(version=Collection.version + 1)
+    )
+    await bump_browse_revision(db)
 
 
 async def drop_home_membership(

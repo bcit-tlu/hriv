@@ -2370,10 +2370,12 @@ describe('CollectionsPage', () => {
         collectionHomesEnabled: true,
         domainsEnabled: true,
         onRequestCollectionUpload: vi.fn(),
+        onMoveOriginals: vi.fn(),
       })
       expect(screen.queryByRole('button', { name: 'Upload images' })).not.toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Manage Images' }))
       expect(manageDialogProps.current!.onUploadImages).toBeUndefined()
+      expect(manageDialogProps.current!.onMoveOriginals).toBeUndefined()
       expect(manageDialogProps.current!.onMoveImage).toBeUndefined()
       expect(manageDialogProps.current!.onDeleteImage).toBeUndefined()
     })
@@ -2410,6 +2412,7 @@ describe('CollectionsPage', () => {
         currentUser: INSTRUCTOR,
         collectionHomesEnabled: true,
         onRequestCollectionUpload: vi.fn(),
+        onMoveOriginals: vi.fn(),
       })
 
       // Upload lives only inside Manage Images now — the detail header's
@@ -2418,6 +2421,7 @@ describe('CollectionsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Manage Images' }))
       const props = manageDialogProps.current!
       expect(props.onUploadImages).toBeDefined()
+      expect(props.onMoveOriginals).toBeDefined()
       expect(props.onMoveImage).toBeDefined()
       expect(props.onDeleteImage).toBeDefined()
     })

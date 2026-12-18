@@ -509,6 +509,39 @@ Browse-root tiles: the tile-order loaders define the root scope exactly as
 `list_images` does (no category **and** no home), so a root reorder never
 deadlocks against an image that moved into a collection.
 
+#### Moving linked originals
+
+`POST /api/collections/move-linked-originals` accepts `moves`, a non-empty
+array of `{image_id, source_category_id, source_collection_id, destination_id,
+destination_version}`. Both source fields are required; both null means
+Browse root. Send one entry per original, not one per saved view.
+
+Admins and instructors can move originals to eligible collections they can
+view and edit. The destination must already link the original. All moves
+commit together (204). A missing/binned image returns 404; duplicate
+originals or ineligible destinations return 422; insufficient destination
+edit authority returns 403. A changed home, missing link, unchanged home
+or stale destination version returns 409. Refresh and review before retrying.
+
+The write changes the home without rewriting any membership rows. A former
+collection home retains its links, including all saved views. Image versions,
+affected collection versions, tile-order scopes and Browse state advance.
+Student access follows the destination; unlike exact-copy conversion, this
+does **not** copy the old restrictions or remove the source category.
+
+**Manage Images** offers individual, selected and all linked originals
+when the collection accepts uploads and the membership draft is clean.
+**Move linked images** in category deletion matches live impact entries
+to editable sequence collections outside the subtree. A unique destination
+is suggested; ambiguous or ineligible links and unlinked originals stay
+put unless explicitly moved. The move closes the delete prompt.
+
+Both reviews group originals with the same source and destination. Hidden
+is independent of the program and group requirements. Compare requirements
+across the entire filing path, including the collection's own Restricted
+audience. Show the before and after audiences only when they differ. If the
+home cannot be resolved, do not assume unrestricted access.
+
 **Deleting a collection with home-write history (#2096).** Deleting a
 collection that holds images **bins them in the same transaction** — each
 image soft-deletes into the recycle bin with a
@@ -2027,6 +2060,9 @@ the image, each a real link, with "(+N more)" trailing as plain text.
 The rows appear in the sequence viewer's side panel and the standalone
 drawer alike; the Also in source is `GET /api/images/{id}/collections`
 filtered to collections other than the home.
+Location links each known category by ID and opens Browse for root images.
+The home collection has an icon and an underlined link here and in the
+Images table. An unavailable collection identity stays omitted.
 
 **Manage table.** With the flag on, the Category column relabels to
 **Location** (homed rows show their home collection's filing path) and

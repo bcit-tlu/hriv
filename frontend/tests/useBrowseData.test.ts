@@ -459,6 +459,43 @@ describe('useBrowseData', () => {
   })
 
   describe('stable entity conversion', () => {
+    it('refreshes the drawer location after an ancestor rename without an image version bump', async () => {
+      const deps = makeDeps({ currentUser: makeUser() })
+      const { result } = renderHook(() => useBrowseData(deps))
+      for (const label of ['Archive', 'New archive']) {
+        const categoryPath = `${label} / Slides`
+        mockFetchCategoryTree.mockResolvedValue([
+          makeApiTree({
+            id: 1,
+            label,
+            children: [
+              makeApiTree({
+                id: 2,
+                parent_id: 1,
+                label: 'Slides',
+                images: [
+                  makeApiImage(10, {
+                    category_id: 2,
+                    location: {
+                      category_path: categoryPath,
+                      home_collection_id: null,
+                      home_collection_name: null,
+                    },
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ])
+        await act(async () => {
+          await result.current.loadCategories()
+        })
+        expect(result.current.categories[0].children[0].images[0].location?.categoryPath).toBe(
+          categoryPath,
+        )
+      }
+    })
+
     it('reuses the same Category object when the API response is unchanged', async () => {
       const tree = [makeApiTree({ id: 1, label: 'Cat A' })]
       mockFetchCategoryTree.mockResolvedValue(tree)

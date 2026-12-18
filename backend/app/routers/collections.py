@@ -79,6 +79,7 @@ from ..collection_homes import (
     detach_terminal_home_writes,
     dropped_homed_member_ids,
     homed_live_images_for_delete,
+    move_linked_originals,
     move_required_detail,
 )
 from ..collection_slots import (
@@ -156,6 +157,7 @@ from ..schemas import (
     ImageLocationOut,
     LinkedElsewhereImageOut,
     LinkedElsewhereOut,
+    MoveLinkedOriginals,
     OwnerlessCollectionsSummaryOut,
 )
 from ..tile_order import bump_scopes, collection_scope_keys, lock_scope_revision
@@ -908,6 +910,17 @@ async def ownerless_collections_summary(
         holds_images=holds_images,
         links_only=len(ownerless_ids) - holds_images,
     )
+
+
+@router.post("/move-linked-originals", status_code=204)
+async def move_originals(
+    body: MoveLinkedOriginals,
+    user: Annotated[User, Depends(require_role("admin", "instructor"))],
+    db: AsyncSession = Depends(get_db),
+):
+    """Move a reviewed set of originals into their linked collections atomically."""
+    await move_linked_originals(db, user, body.moves)
+    await db.commit()
 
 
 @router.get("/duplicates-report", response_model=list[DuplicatesReportRowOut])

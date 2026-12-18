@@ -38,6 +38,7 @@ import {
   updateImage,
   userMessage,
   type ApiCollectionsGraph,
+  type LinkedOriginalMove,
   type CollectionDomain,
   type ApiImage,
 } from '../api'
@@ -285,6 +286,7 @@ export interface CollectionsPageProps {
    *  collection pre-set as the destination. Invoked only when the open
    *  collection can be a home and the caller may edit it. */
   onRequestCollectionUpload?: (collection: Collection) => void
+  onMoveOriginals?: (moves: LinkedOriginalMove[]) => Promise<void>
   /** Browse category tree — resolves the detail breadcrumb's location (#1559). */
   categories: Category[]
   /** Edit dialog category picker's inline affordances (#1566). */
@@ -874,6 +876,7 @@ export default function CollectionsPage({
   myCollectionsError = false,
   onManageCollection,
   onRequestCollectionUpload,
+  onMoveOriginals,
   categories,
   onAddCategory,
   onEditCategory,
@@ -2712,6 +2715,7 @@ export default function CollectionsPage({
             : undefined
         }
         onMoveImage={canManageOriginals ? handleDialogMoveImage : undefined}
+        onMoveOriginals={detailCanHomeUpload ? onMoveOriginals : undefined}
         onDeleteImage={canManageOriginals ? handleDialogDeleteImage : undefined}
         fetchImageLinks={collectionHomesEnabled ? fetchDialogImageLinks : undefined}
         categories={categories}

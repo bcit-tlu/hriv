@@ -922,6 +922,21 @@ export function fetchCategoryDeleteImpact(categoryId: number): Promise<CategoryD
   return request(`/categories/${categoryId}/delete-impact`)
 }
 
+export interface LinkedOriginalMove {
+  image_id: number
+  source_category_id: number | null
+  source_collection_id: number | null
+  destination_id: number
+  destination_version: number
+}
+
+export function moveLinkedOriginals(moves: LinkedOriginalMove[]): Promise<void> {
+  return request('/collections/move-linked-originals', {
+    method: 'POST',
+    body: JSON.stringify({ moves }),
+  })
+}
+
 // ── Collections (docs/collections.md) ────────────────────
 
 export type ApiCollectionType = 'synchronized' | 'sequence'

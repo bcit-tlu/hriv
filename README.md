@@ -61,6 +61,7 @@ API for the [password-management validation flow](docs/password-management.md).
 | Create/update categories                                 | Yes   | Yes        | No    | No      |
 | Upload a custom tile cover on an editable item           | Yes   | Yes        | No    | No      |
 | Delete categories                                        | Yes   | Yes        | No    | No      |
+| Move originals to editable linked collections            | Yes   | Yes        | No    | No      |
 | Manage page (image table)                                | Yes   | Yes        | No    | No      |
 | Bulk import images                                       | Yes   | Yes        | No    | No      |
 | Delete images (moved to the recycle bin)                 | Yes   | Yes        | No    | No      |

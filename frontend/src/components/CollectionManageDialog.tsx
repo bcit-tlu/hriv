@@ -40,13 +40,14 @@ import { move } from '@dnd-kit/helpers'
 import { PointerActivationConstraints } from '@dnd-kit/dom'
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/react'
 
-import { userMessage, type ApiImage, type CollectionRef } from '../api'
+import { userMessage, type ApiImage, type CollectionRef, type LinkedOriginalMove } from '../api'
 import { AuthContext } from '../authContextValue'
 import { fitsCollectionCapacity } from '../useAddToCollection'
 import type { Category, Collection, CollectionMember as ImageItem, Group, Program } from '../types'
 import RenewingThumbnail from './RenewingThumbnail'
 import LinkedMemberBadge from './LinkedMemberBadge'
 import MoveImageDialog from './MoveImageDialog'
+import MoveOriginalsDialog, { type OriginalRow } from './MoveOriginalsDialog'
 import type { PickerDestination } from './categoryOptionUtils'
 
 /**
@@ -107,6 +108,7 @@ export interface CollectionManageDialogProps {
    *  as the destination. Passed only when the collection can be a home and
    *  the caller may edit it. */
   onUploadImages?: () => void
+  onMoveOriginals?: (moves: LinkedOriginalMove[]) => Promise<void>
   /**
    * Homed-member Move (#2101): writes immediately through the destination
    *  picker — never a staged membership edit. Rejects with an ApiError to
@@ -517,6 +519,7 @@ interface SortableMemberTileProps {
   homedHere?: boolean
   /** Homed-member corner-menu actions (wired only when homes are on). */
   onMoveClick?: (image: ImageItem) => void
+  onMoveHere?: (image: ImageItem) => void
   onDeleteClick?: (image: ImageItem) => void
 }
 
@@ -540,6 +543,7 @@ function SortableMemberTile({
   homesEnabled = false,
   homedHere = false,
   onMoveClick,
+  onMoveHere,
   onDeleteClick,
 }: SortableMemberTileProps) {
   // Selecting disables the sortable entirely (#1567): a click toggles the
@@ -621,7 +625,12 @@ function SortableMemberTile({
       {/* Design-A linked-member marker (#2100/#2101) — top-left, mirroring
           the corner control exactly. Homed members carry no mark. */}
       {homesEnabled && !homedHere && (
-        <LinkedMemberBadge homeLabel={linkedHomeLabel(image)} sx={{ top: -8, left: 0 }} />
+        <LinkedMemberBadge
+          homeLabel={linkedHomeLabel(image)}
+          sx={{ top: -8, left: 0 }}
+          moveLabel={imageLabel}
+          onMove={onMoveHere && !selecting && !disabled ? () => onMoveHere(image) : undefined}
+        />
       )}
       {selecting ? (
         selectable ? (
@@ -752,6 +761,7 @@ export default function CollectionManageDialog({
   adminAccess = false,
   collectionHomesEnabled = false,
   onUploadImages,
+  onMoveOriginals,
   onMoveImage,
   onDeleteImage,
   fetchImageLinks,
@@ -794,6 +804,7 @@ export default function CollectionManageDialog({
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(new Set())
   // Homed-member actions (#2101) — immediate writes, never staged edits.
   const [movingImage, setMovingImage] = useState<ImageItem | null>(null)
+  const [review, setReview] = useState<{ collectionId: number; rows: OriginalRow[] } | null>(null)
   const [deletingImage, setDeletingImage] = useState<ImageItem | null>(null)
   const [deleteLinks, setDeleteLinks] = useState<
     'loading' | 'failed' | { collections: CollectionRef[]; hiddenCount: number } | null
@@ -806,10 +817,15 @@ export default function CollectionManageDialog({
   )
   // Live homed/linked split of the draft for the header counts line — the
   // staged list is what Done produces, so the counts react as edits stage.
-  const draftHomedCount = useMemo(
-    () => (collectionHomesEnabled ? draft.filter(isHomedHere).length : 0),
-    [collectionHomesEnabled, draft, isHomedHere],
-  )
+  const { draftHomedCount, linkedCount } = useMemo(() => {
+    const homed = new Set<number>()
+    const linked = new Set<number>()
+    for (const image of draft) {
+      if (isHomedHere(image)) homed.add(image.id)
+      else linked.add(image.id)
+    }
+    return { draftHomedCount: homed.size, linkedCount: linked.size }
+  }, [draft, isHomedHere])
   // Render-phase adjustments (CollectionGraphDialog pattern): closing the
   // dialog resets selection state for the next open, and a new collection
   // in an open dialog reseeds the draft/baseline for that session.
@@ -820,6 +836,7 @@ export default function CollectionManageDialog({
       // A fresh open always starts outside selection mode with an empty set.
       setSelecting(false)
       setSelectedIds(new Set())
+      setReview(null)
     }
   }
   // Synchronous mirror of `baselineIds` — the merge effect below reads it in
@@ -944,6 +961,18 @@ export default function CollectionManageDialog({
       draft.some((img, i) => memberKey(img) !== baselineIds[i]),
     [draft, baselineIds],
   )
+
+  const canMoveHere = collectionHomesEnabled && !positional && onMoveOriginals != null
+  const reviewOriginals = (images: ImageItem[]) => {
+    if (!collection || dirty || saving) return
+    // A selection is slot-based, but moving any view moves the one original.
+    const originals = new Map(images.filter((img) => !isHomedHere(img)).map((img) => [img.id, img]))
+    if (originals.size)
+      setReview({
+        collectionId: collection.id,
+        rows: [...originals.values()].map((image) => ({ image, destinations: [collection] })),
+      })
+  }
 
   // Hidden-member count comes from the loaded record, not the draft — staged
   // removes of visible members don't change how many are restricted away.
@@ -1274,12 +1303,14 @@ export default function CollectionManageDialog({
         <DialogContent sx={{ position: 'relative', minHeight: 220 }}>
           {draft.length > 0 && (
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              {selecting
-                ? 'Click thumbnails to select them, then use the button below to stage the ' +
-                  'removal. Choose Multi-select again to go back to reordering.'
-                : positional
-                  ? 'Drag an image over another to swap positions. Use X to remove a link. Choose Done to apply changes.'
-                  : 'Drag thumbnails to reorder. Use X to remove a link without deleting the image. Choose Done to apply changes.'}
+              {selecting && canMoveHere
+                ? 'Select linked images to move their originals here or remove their links.'
+                : selecting
+                  ? 'Click thumbnails to select them, then use the button below to stage the ' +
+                    'removal. Choose Multi-select again to go back to reordering.'
+                  : positional
+                    ? 'Drag an image over another to swap positions. Use X to remove a link. Choose Done to apply changes.'
+                    : 'Drag thumbnails to reorder. Use X to remove a link without deleting the image. Choose Done to apply changes.'}
             </Typography>
           )}
           {/* Homed/linked counts render bottom-left in DialogActions
@@ -1351,6 +1382,9 @@ export default function CollectionManageDialog({
                       onImageRenewed={onImageRenewed}
                       homesEnabled={collectionHomesEnabled}
                       homedHere={isHomedHere(img)}
+                      onMoveHere={
+                        canMoveHere && !dirty ? (image) => reviewOriginals([image]) : undefined
+                      }
                       onMoveClick={onMoveImage != null ? setMovingImage : undefined}
                       onDeleteClick={onDeleteImage != null ? setDeletingImage : undefined}
                     />
@@ -1463,8 +1497,22 @@ export default function CollectionManageDialog({
                   data-testid="manage-homed-linked-counts"
                 >
                   {draftHomedCount} {draftHomedCount === 1 ? 'original' : 'originals'} here ·{' '}
-                  {draft.length - draftHomedCount} linked from elsewhere
+                  {linkedCount} linked from elsewhere
                 </Typography>
+              )}
+              {canMoveHere && linkedCount > 0 && (
+                <Button
+                  size="small"
+                  startIcon={<DriveFileMoveIcon />}
+                  disabled={saving || dirty || (selecting && !selectedCount)}
+                  onClick={() =>
+                    reviewOriginals(
+                      selecting ? draft.filter((img) => selectedIds.has(memberKey(img))) : draft,
+                    )
+                  }
+                >
+                  {selecting ? 'Move selected originals here' : 'Move all linked originals here'}
+                </Button>
               )}
               {dirty && (
                 <Typography variant="caption" color="text.secondary">
@@ -1559,6 +1607,41 @@ export default function CollectionManageDialog({
           </Button>
         </DialogActions>
       </Dialog>
+
+      {open && review && collection && review.collectionId === collection.id && onMoveOriginals && (
+        <MoveOriginalsDialog
+          rows={review.rows}
+          categories={categories}
+          programs={programs}
+          groups={groups}
+          onCancel={() => setReview(null)}
+          onMove={async (moves) => {
+            await onMoveOriginals(moves)
+            const moved = new Set(moves.map((m) => m.image_id))
+            if (seededFor.current === collection.id) {
+              updateDraft(
+                draftRef.current.map((img) =>
+                  moved.has(img.id)
+                    ? {
+                        ...img,
+                        categoryId: null,
+                        homeCollectionId: collection.id,
+                        location: {
+                          categoryPath: null,
+                          homeCollectionId: collection.id,
+                          homeCollectionName: collection.name,
+                        },
+                      }
+                    : img,
+                ),
+              )
+              setSelectedIds(new Set())
+              setSelecting(false)
+              setReview(null)
+            }
+          }}
+        />
+      )}
 
       {/* Homed-member Move (#2101) — the shared destination picker; the
           write lands immediately (never a staged edit). */}

@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import Box from '@mui/material/Box'
 import Link from '@mui/material/Link'
 import Typography from '@mui/material/Typography'
+import { makeCategory, makeCollectionSummary } from '../../tests/helpers/fixtures'
+import { ImageLocationNavigation } from '../imageLocationNavigation'
 import type { ImageDetailsDrawerProps } from './ImageDetailsDrawer'
 import ImageDetailsDrawer, { ImageDetailsTrigger } from './ImageDetailsDrawer'
 
@@ -39,6 +41,7 @@ function ImageDetailsDrawerExample(args: StoryArgs) {
       </Box>
       <ImageDetailsDrawer
         image={args.image}
+        collectionHomesEnabled
         programNames={args.programNames}
         groupNames={args.groupNames}
         measurement={args.measurement}
@@ -100,6 +103,58 @@ export const Open: Story = {
       uploadedByRole: 'student',
     },
     initialOpen: true,
+  },
+}
+
+export const CollectionHome: Story = {
+  decorators: [
+    (Story) => (
+      <ImageLocationNavigation.Provider
+        value={{
+          categories: [
+            makeCategory({
+              id: 3,
+              label: 'Architecture',
+              collections: [
+                makeCollectionSummary({
+                  id: 12,
+                  categoryId: 3,
+                  name: 'Faculty Working Set',
+                  type: 'sequence',
+                  visibility: 'public',
+                }),
+              ],
+            }),
+          ],
+          onOpenCollection: fn(),
+          onNavigateCategory: fn(),
+        }}
+      >
+        <Story />
+      </ImageLocationNavigation.Provider>
+    ),
+  ],
+  args: {
+    initialOpen: true,
+    image: {
+      ...IMAGE,
+      location: {
+        categoryPath: 'Architecture',
+        homeCollectionId: 12,
+        homeCollectionName: 'Faculty Working Set',
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const drawer = within(canvasElement)
+    await expect(await drawer.findByRole('link', { name: 'Architecture' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\?cat=3$/),
+    )
+    await expect(drawer.getByRole('link', { name: 'Faculty Working Set' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\?collection=12$/),
+    )
   },
 }
 

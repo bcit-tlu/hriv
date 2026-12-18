@@ -32,6 +32,7 @@ import {
   fetchCollectionDeleteImpact,
   fetchConvertToCategoryImpact,
   type CategoryDeleteImpact,
+  type LinkedOriginalMove,
   type CollectionDeleteImpact,
   type ConvertToCategoryImpact,
   type TileOrderItemRef,
@@ -46,8 +47,10 @@ import AccessCue from './AccessCue'
 import AddCategoryDialog from './AddCategoryDialog'
 import CategoryRestrictionIcons from './CategoryRestrictionIcons'
 import EditCategoryDialog from './EditCategoryDialog'
+import MoveOriginalsDialog, { type OriginalRow } from './MoveOriginalsDialog'
 import {
   flattenCategoryOptions,
+  flattenDestinationOptions,
   formatCategoryItemCounts,
   getAncestorHiddenIds,
   type FlatCategoryOption,
@@ -230,6 +233,7 @@ interface ManageCategoriesDialogProps {
     status?: 'active' | 'hidden',
   ) => Promise<number | void>
   onDeleteCategory: (categoryId: number) => Promise<void>
+  onMoveOriginals?: (moves: LinkedOriginalMove[], remaining: number) => Promise<void>
   onEditCategory?: (
     categoryId: number,
     newLabel: string,
@@ -279,6 +283,7 @@ export default function ManageCategoriesDialog({
   onCategoryNavigate,
   onAddCategory,
   onDeleteCategory,
+  onMoveOriginals,
   onEditCategory,
   onToggleVisibility,
   onReorderTiles,
@@ -307,6 +312,34 @@ export default function ManageCategoriesDialog({
   const [pendingDelete, setPendingDelete] = useState<StructureRow | null>(null)
   const [deleteImpact, setDeleteImpact] = useState<CategoryDeleteImpact | null>(null)
   const [deleteImpactLoading, setDeleteImpactLoading] = useState(false)
+  const [review, setReview] = useState<OriginalRow[] | null>(null)
+  const moveOptions = useMemo(() => {
+    if (
+      !pendingDelete ||
+      !onMoveOriginals ||
+      !collectionHomesEnabled ||
+      !deleteImpact?.linked_elsewhere.length ||
+      deleteImpact.collections.length
+    )
+      return []
+    const source = findCategoryPath(categories, pendingDelete.id)?.at(-1)
+    if (!source) return []
+    const sources = new Map<number, number>()
+    for (const [id, images] of collectImagesByParent([source], [])) {
+      for (const image of images) sources.set(image.id, Number(id))
+    }
+    const homes = new Map<number, CollectionSummary>()
+    for (const { collection } of flattenDestinationOptions(categories, new Set([source.id]))) {
+      if (collection) homes.set(collection.id, collection)
+    }
+    return deleteImpact.linked_elsewhere.map(({ image_id, image_name, collections }) => ({
+      image: { id: image_id, name: image_name, categoryId: sources.get(image_id) },
+      destinations: sources.has(image_id)
+        ? collections.flatMap(({ id }) => homes.get(id) ?? [])
+        : [],
+    }))
+  }, [categories, pendingDelete, deleteImpact, onMoveOriginals, collectionHomesEnabled])
+  const canMoveLinked = moveOptions.some((row) => row.destinations.length > 0)
 
   // Row overflow menu (#2099): convert actions on category rows; the full
   // action set on collection leaves.
@@ -521,14 +554,28 @@ export default function ManageCategoriesDialog({
     setPendingDelete(opt)
     setDeleteImpact(null)
     setConfirmDeleteOpen(true)
+    setDeleteImpactLoading(true)
+  }, [])
+
+  useEffect(() => {
+    if (!pendingDelete) return
     // Preflight for the confirmation copy and blocking-collections guard;
     // a failed fetch degrades to count-free wording rather than blocking.
-    setDeleteImpactLoading(true)
-    fetchCategoryDeleteImpact(opt.id)
-      .then(setDeleteImpact)
-      .catch(() => setDeleteImpact(null))
-      .finally(() => setDeleteImpactLoading(false))
-  }, [])
+    let cancelled = false
+    fetchCategoryDeleteImpact(pendingDelete.id)
+      .then((impact) => {
+        if (!cancelled) setDeleteImpact(impact)
+      })
+      .catch(() => {
+        if (!cancelled) setDeleteImpact(null)
+      })
+      .finally(() => {
+        if (!cancelled) setDeleteImpactLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [pendingDelete])
 
   const handleConfirmDelete = useCallback(async () => {
     if (pendingDelete) {
@@ -541,6 +588,7 @@ export default function ManageCategoriesDialog({
   }, [pendingDelete, onDeleteCategory])
 
   const handleCancelDelete = useCallback(() => {
+    setReview(null)
     setConfirmDeleteOpen(false)
     setPendingDelete(null)
     setDeleteImpact(null)
@@ -1599,7 +1647,7 @@ export default function ManageCategoriesDialog({
       </Dialog>
 
       {/* Confirm delete dialog */}
-      <Dialog open={confirmDeleteOpen} onClose={handleCancelDelete}>
+      <Dialog open={confirmDeleteOpen && !review} onClose={handleCancelDelete}>
         <DialogTitle>Delete Category</DialogTitle>
         <DialogContent>
           {(deleteImpact?.collections.length ?? 0) > 0 ? (
@@ -1643,33 +1691,57 @@ export default function ManageCategoriesDialog({
                   const summary = linkedElsewhereSummary(deleteImpact.linked_elsewhere)
                   return summary != null ? (
                     <DialogContentText sx={{ mt: 1 }}>
-                      {deleteImpact.linked_elsewhere.length} of these images{' '}
-                      {deleteImpact.linked_elsewhere.length === 1 ? 'is' : 'are'} also linked in
-                      other collections ({summary}); the links remain and the images reappear there
-                      if restored.
+                      {deleteImpact.linked_elsewhere.length}{' '}
+                      {deleteImpact.linked_elsewhere.length === 1 ? 'image is' : 'images are'} also
+                      linked in other collections ({summary}).{' '}
+                      <strong>These images will disappear from those collections.</strong> The
+                      collections and links stay intact. Restoring the originals makes them appear
+                      again.{' '}
+                      {canMoveLinked
+                        ? 'Move the originals first to keep them available without rebuilding your collections.'
+                        : 'To keep them available, cancel and move the originals to another category in Manage Images.'}
                     </DialogContentText>
                   ) : null
                 })()}
             </>
           )}
         </DialogContent>
-        <DialogActions>
+        <DialogActions sx={{ flexWrap: 'wrap', rowGap: 1 }}>
           <Button size="small" onClick={handleCancelDelete}>
             {(deleteImpact?.collections.length ?? 0) > 0 ? 'Close' : 'Cancel'}
           </Button>
+          {canMoveLinked && (
+            <Button size="small" variant="contained" onClick={() => setReview(moveOptions)}>
+              Move linked images...
+            </Button>
+          )}
           {(deleteImpact?.collections.length ?? 0) === 0 && (
             <Button
               size="small"
               onClick={handleConfirmDelete}
               color="error"
-              variant="contained"
+              variant={canMoveLinked ? 'outlined' : 'contained'}
               disabled={deleteImpactLoading}
             >
-              Delete
+              {deleteImpact?.linked_elsewhere.length ? 'Delete anyway' : 'Delete'}
             </Button>
           )}
         </DialogActions>
       </Dialog>
+      {review && deleteImpact && onMoveOriginals && (
+        <MoveOriginalsDialog
+          rows={review}
+          categories={categories}
+          programs={programs}
+          groups={groups}
+          categoryTotal={deleteImpact.image_count}
+          onCancel={() => setReview(null)}
+          onMove={async (moves) => {
+            await onMoveOriginals(moves, deleteImpact.image_count - moves.length)
+            handleCancelDelete()
+          }}
+        />
+      )}
     </>
   )
 }

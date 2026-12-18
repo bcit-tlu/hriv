@@ -16,6 +16,10 @@ fastest way to find, fix, or tidy a set of images.
 - **Location** shows where the original lives. **Linked Collections** lists
   other collections that include it. Follow a name to open that collection,
   or use the **Linked Collection** filter to narrow the table instead.
+  A collection icon beside **Location** means the original lives in that
+  collection. Click its name to open it. In the table and the viewer's
+  **Image details**, click any category along the path to open that level
+  in Browse.
 - Tick the **checkboxes** on the left to select images for bulk actions.
 
 ![Bulk actions](images/images-bulk.png)

@@ -250,6 +250,12 @@ sub-categories, the collections blocking the delete (`collections` carries
 lookup for the images that would be binned (collections linking them that
 the caller may view are named, the rest counted in `hidden_count`).
 
+The warning explains that binned images disappear from linked collections.
+When eligible, **Move linked images** opens a separate review. Confirming a
+[move](collections.md#moving-linked-originals) closes the delete prompt
+without binning anything, even if no originals remain. Deleting later
+requires a fresh impact check and a separate confirmation.
+
 ## Deleting a collection (#2096)
 
 `DELETE /api/collections/{id}` (and the bulk variant) no longer refuse a

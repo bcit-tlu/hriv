@@ -35,6 +35,10 @@ are added to or removed from a collection outside the global search/Browse add g
 
 ## Implementation guidance
 
+- **Move originals.** The link badge, Multi-select and all-linked action
+  open `MoveOriginalsDialog` for eligible curators with no pending draft.
+  Moves are immediate, one per original regardless of saved views.
+
 - **Tiles.** Each member renders a 72×72 `RenewingThumbnail` with a one-line caption — the same
   thumbnail size the sequence filmstrip uses. A corner ✕ removes the member without dragging. The
   sortable `ref` rides the outer wrapper so the drag transform carries the badge with the tile,

@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.sql.dml import Update
 
+from app.auth import get_current_user
 from app.models import Category, Collection, CollectionImage, Group, Image, Program, User
 from app.routers import collections as collections_router
 from app.routers.collections import (
@@ -360,6 +361,30 @@ def test_require_collections_enabled_passes_when_on(
 ) -> None:
     monkeypatch.setattr(collections_router.settings, "collections_enabled", True)
     assert require_collections_enabled() is None
+
+
+@pytest.mark.parametrize("role,expected", [
+    ("student", 403), ("staff", 403), ("instructor", 422), ("admin", 422),
+])
+def test_move_originals_rejects_non_curators_and_duplicate_targets(
+    monkeypatch, role, expected,
+) -> None:
+    db = _mock_db()
+    client = _graph_app(monkeypatch, db)
+    client.app.dependency_overrides[get_current_user] = lambda: _user(role)
+    monkeypatch.setattr(collections_router.settings, "collections_student_access", True)
+    move = {
+        "image_id": 1, "source_category_id": 2, "source_collection_id": None,
+        "destination_id": 3, "destination_version": 1,
+    }
+    response = client.post(
+        "/collections/move-linked-originals",
+        json={"moves": [move, {**move, "destination_id": 4}]},
+    )
+    assert response.status_code == expected
+    if expected == 422:
+        assert "one destination per original" in response.text
+    db.execute.assert_not_awaited()
 
 
 # ── list ──────────────────────────────────────────────────

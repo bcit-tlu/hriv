@@ -120,6 +120,7 @@ function renderDialog(overrides: Partial<Parameters<typeof ManageCategoriesDialo
         onCategoryNavigate={onCategoryNavigate}
         onAddCategory={onAddCategory}
         onDeleteCategory={onDeleteCategory}
+        onMoveOriginals={overrides.onMoveOriginals}
         onEditCategory={onEditCategory}
         onToggleVisibility={onToggleVisibility}
         onReorderTiles={onReorderTiles}
@@ -1941,9 +1942,91 @@ describe('ManageCategoriesDialog — delete-category collections guard', () => {
     expect(
       await screen.findByText(/also linked in other collections \(Other collection\)/),
     ).toBeInTheDocument()
-    expect(
-      screen.getByText(/the links remain and the images reappear there if restored/),
-    ).toBeInTheDocument()
+    expect(screen.getByText(/images will disappear from those collections/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete anyway' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /Move linked images/ })).toBeNull()
+  })
+
+  it('suggests only valid homes, lets the user resolve ambiguous links, and never deletes after moving', async () => {
+    const user = userEvent.setup()
+    const onMoveOriginals = vi.fn().mockResolvedValue(undefined)
+    const a = makeCollectionSummary({
+      id: 10,
+      categoryId: 3,
+      name: 'Lab A',
+      type: 'sequence',
+      visibility: 'public',
+    })
+    const b = { ...a, id: 11, name: 'Lab B', version: 4, hidden: true }
+    const sync = { ...a, id: 12, name: 'Sync', type: 'synchronized' as const }
+    const other = { ...a, id: 13, name: 'Other', permissions: { ...a.permissions, canEdit: false } }
+    mockFetchDeleteImpact.mockResolvedValue({
+      subcategory_count: 1,
+      image_count: 4,
+      collection_count: 0,
+      collections: [],
+      linked_elsewhere: [
+        { image_id: 20, image_name: 'Heart', collections: [a, sync, other], hidden_count: 1 },
+        { image_id: 21, image_name: 'Brain', collections: [a, b], hidden_count: 0 },
+        { image_id: 22, image_name: 'Eye', collections: [], hidden_count: 1 },
+      ],
+    })
+    const { onDeleteCategory } = renderDialog({
+      collectionHomesEnabled: true,
+      onMoveOriginals,
+      categories: [
+        makeCategory({
+          id: 1,
+          label: 'Archive',
+          images: [makeImage({ id: 20 })],
+          children: [
+            makeCategory({
+              id: 2,
+              label: 'Old',
+              parentId: 1,
+              images: [21, 22, 23].map((id) => makeImage({ id })),
+            }),
+          ],
+        }),
+        makeCategory({ id: 3, label: 'Course', collections: [a, b, sync, other] }),
+      ],
+    })
+    await clickRowDelete(user)
+    await user.click(await screen.findByRole('button', { name: /Move linked images/ }))
+    const heart = await screen.findByRole('combobox', { name: 'Destination for Heart' })
+    expect(heart).toHaveValue('10')
+    expect(within(heart).getAllByRole('option')).toHaveLength(2)
+    const brain = screen.getByRole('combobox', { name: 'Destination for Brain' })
+    expect(brain).toHaveValue('0')
+    expect(screen.getByText(/No eligible linked collection/)).toBeInTheDocument()
+    await user.selectOptions(brain, '11')
+    const destination = screen.getAllByRole('group', { name: 'Destination' })[1]
+    expect(screen.getAllByRole('group', { name: 'Source' })[1]).toHaveTextContent('Archive / Old')
+    expect(destination).toHaveTextContent('Course / Lab B')
+    expect(destination).toHaveTextContent('Hidden')
+    expect(screen.getByText(/2 staying.*1 not linked/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Move 2 originals' }))
+    expect(onMoveOriginals).toHaveBeenCalledWith(
+      [
+        {
+          image_id: 20,
+          source_category_id: 1,
+          source_collection_id: null,
+          destination_id: 10,
+          destination_version: 1,
+        },
+        {
+          image_id: 21,
+          source_category_id: 2,
+          source_collection_id: null,
+          destination_id: 11,
+          destination_version: 4,
+        },
+      ],
+      2,
+    )
+    expect(onDeleteCategory).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Delete anyway' })).toBeNull()
   })
 })
 
