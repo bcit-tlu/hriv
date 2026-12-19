@@ -655,6 +655,45 @@ removed the rollout flag, making binning unconditional.
     reporting `true` for one release as a compat constant. Production
     keeps student access to collections off until a separate decision.
 
+## Personal and Course collections: approved redesign (#2151)
+
+Kyle Hunter approved these rules on 2026-12-15 for the January redesign.
+These are target behaviours, not a claim that existing records comply.
+They supersede the #2091 personal audience and unfiling rules and #2126's
+combined navigation and Private-as-unfile behaviour when the redesign is on.
+
+- Personal means **one individual owner**, not necessarily Private. All
+  roles can choose Private (default) or Public without filing. Personal sets
+  contain links only. Preserve instructor moderation of Public student work
+  separately from ordinary owner choices; do not clear an existing hold.
+  Keep discovery through Search, Also in and shared links, not a new feed.
+- Course collections are filed in a category. New Course collections start
+  Public **and Hidden** so an instructor can prepare a lab before showing it.
+  Restricted requires targets. Ancestors can only narrow access. Keep
+  category conversion in place with existing access, not the new-draft
+  defaults. Both domains support sequence and synchronized presentation.
+  Only eligible Course sequences may hold originals. Links never grant access.
+- Browse creates Course collections; the app-bar Personal Collections page
+  creates and lists one's own Personal sets. Manage > Categories shows the
+  hierarchy. Manage > Collections is the cross-owner inventory, defaulting
+  to Course with Personal and All scopes. Keep staff inventory access, Table,
+  Graph, filters and the explicit admin-only Admin view there. Admin recovery
+  remains separate. Neither a view switch nor an audience edit changes filing.
+- Use the entry point to determine the destination before opening the form.
+  If both destinations are possible and neither is specified (for example
+  an image, Board or Marker selection), offer curators explicit Personal and
+  Course actions. Other roles go straight to Personal. Preserve the selection.
+  Stronger contextual suggestions can follow; the source's audience, owner
+  or image home does not decide where new work belongs.
+- No ordinary operation crosses domains. Defer copying, promotion, adoption
+  attribution, extra discovery, inventory Cards and Board/Marker permission
+  changes. Audit first: do not silently publish, move images or remove owners.
+  Review the three staging ownership cases manually, not by migration.
+  Student access remains an independent rollout decision.
+
+See the [compatibility audit and entry-point map](collection-domain-audit.md)
+for the manual review checklist and the read-only report.
+
 ## Delivery
 
 - Epics that span releases ship trunk-based behind a chart-level runtime flag
